@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kanban Demo</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    .kanban { display: flex; gap: 20px; }
+    .column { flex: 1; background: #f4f4f4; padding: 10px; border-radius: 5px; }
+    .task { background: white; padding: 8px; margin: 5px 0; border-radius: 3px; cursor: grab; }
+  </style>
+</head>
+<body>
+  <h1>Kanban Project Demo</h1>
+  <div>
+    <input id="projectName" placeholder="New Project Name">
+    <button onclick="createProject()">Create Project</button>
+  </div>
+  <div>
+    <select id="projectSelect"></select>
+    <input id="taskTitle" placeholder="New Task Title">
+    <button onclick="createTask()">Add Task</button>
+  </div>
+  <div class="kanban">
+    <div class="column" ondrop="drop(event, 'todo')" ondragover="allowDrop(event)">
+      <h3>To Do</h3>
+      <div id="todo"></div>
+    </div>
+    <div class="column" ondrop="drop(event, 'in_progress')" ondragover="allowDrop(event)">
+      <h3>In Progress</h3>
+      <div id="in_progress"></div>
+    </div>
+    <div class="column" ondrop="drop(event, 'done')" ondragover="allowDrop(event)">
+      <h3>Done</h3>
+      <div id="done"></div>
+    </div>
+  </div>
+<script>
+const API_BASE = "http://127.0.0.1:8000";
+let currentProjectId = null;
+
+async function createProject() {
+  const name = document.getElementById("projectName").value;
+  const res = await fetch(API_BASE + "/projects/", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name })
+  });
+  loadProjects();
+}
+
+async function loadProjects() {
+  const res = await fetch(API_BASE + "/projects/");
+  const data = await res.json();
+  const select = document.getElementById("projectSelect");
+  select.innerHTML = "";
+  data.forEach(p => {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.name;
+    select.appendChild(opt);
+  });
+  if (data.length > 0) {
+    currentProjectId = data[0].id;
+    loadTasks();
+  }
+}
+
+async function createTask() {
+  const title = document.getElementById("taskTitle").value;
+  await fetch(API_BASE + "/tasks/?project_id=" + currentProjectId + "&title=" + title, { method: "POST" });
+  loadTasks();
+}
+
+async function loadTasks() {
+  const res = await fetch(API_BASE + "/tasks/?project_id=" + currentProjectId);
+  const tasks = await res.json();
+  ["todo","in_progress","done"].forEach(s => document.getElementById(s).innerHTML = "");
+  tasks.forEach(t => {
+    const div = document.createElement("div");
+    div.className = "task";
+    div.textContent = t.title;
+    div.draggable = true;
+    div.id = "task-" + t.id;
+    div.ondragstart = e => e.dataTransfer.setData("id", t.id);
+    document.getElementById(t.status).appendChild(div);
+  });
+}
+
+function allowDrop(ev) { ev.preventDefault(); }
+async function drop(ev, status) {
+  ev.preventDefault();
+  const id = ev.dataTransfer.getData("id");
+  await fetch(API_BASE + "/tasks/" + id + "?status=" + status, { method: "PATCH" });
+  loadTasks();
+}
+
+loadProjects();
+</script>
+</body>
+</html>
